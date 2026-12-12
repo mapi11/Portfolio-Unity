@@ -51,6 +51,10 @@ namespace Portfolio.Editor.Showcase
         [MenuItem("Tools/Portfolio/Build/Android - Grass Field")]
         public static void AndroidGrass() => Build(BuildTarget.Android, "Builds/Android/GrassField.apk", GrassField);
 
+        [MenuItem("Tools/Portfolio/Build/Windows - Interactive Snow")]
+        public static void WindowsSnow() => Build(BuildTarget.StandaloneWindows64,
+            "Builds/WindowsSnow/InteractiveSnow.exe", "Assets/_Project/Scenes/InteractiveSnow.unity");
+
         static void Build(BuildTarget target, string path, string scene)
         {
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

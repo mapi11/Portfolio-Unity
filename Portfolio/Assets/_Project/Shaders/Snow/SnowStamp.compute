@@ -1,0 +1,66 @@
+#pragma kernel Stamp
+#pragma kernel Recover
+
+// Signed height offset in metres. Each thread owns exactly one texel.
+RWTexture2D<float> _Field;
+float4 _Size;   // metres xy, pixels zw
+float4 _Stroke; // start.xy, end.xy
+float4 _Rect;   // pixel origin, extent
+float _Fade;
+int _Foot;
+
+float box(float2 p, float2 b)
+{
+    float2 q = abs(p) - b;
+    return length(max(q,0)) + min(max(q.x,q.y),0);
+}
+
+[numthreads(8,8,1)]
+void Stamp(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_Rect.zw)) return;
+    uint2 pixel = id.xy + (uint2)_Rect.xy;
+    float2 p = ((pixel + .5) / _Size.zw - .5) * _Size.xy - _Stroke.xy;
+    float2 v = _Stroke.zw - _Stroke.xy;
+    float h = _Field[pixel];
+    float cut, lip;
+    if (_Foot == 0)
+    {
+        float d = length(p - v * saturate(dot(p,v) / max(dot(v,v),1e-8)));
+        cut = .175 * saturate(1 - d*d / (.354*.354));
+        lip = .064 * (1 - smoothstep(.0,.105,abs(d-.41)));
+        if (d < .41 && h >= 0)
+        {
+            float ramp = smoothstep(.354,.41,d);
+            lip *= ramp;
+            h = min(h,.064*ramp);
+        }
+    }
+    else
+    {
+        float2 f = normalize(v);
+        float2 q = float2(dot(p,float2(f.y,-f.x)),dot(p,f));
+        q.x *= _Foot;
+        float2 front = q - float2(-.011,.111);
+        front.x += .048*smoothstep(.04,.19,-q.y+.12);
+        float toe = box(front,float2(.041,.045)) - .082;
+        float heel = box(q + float2(0,.159),float2(.052,.037)) - .049;
+        float d = min(toe,heel);
+        float chevron = abs(frac((q.y - abs(q.x)*.58)*18 + .5)-.5);
+        float tread = (1-smoothstep(.10,.29,chevron))* (1-smoothstep(.073,.094,abs(q.x)));
+        cut = (.125 - .054*tread) * (1-smoothstep(-.015,.014,d));
+        lip = .031 * (1-smoothstep(0,.044,abs(d-.034)));
+    }
+    // A passing rim must never fill a previously compacted track.
+    if (cut > .0001) h = min(h,-cut);
+    else if (h >= 0) h = max(h,lip);
+    _Field[pixel] = h;
+}
+
+[numthreads(8,8,1)]
+void Recover(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_Size.zw)) return;
+    float h = _Field[id.xy];
+    _Field[id.xy] = sign(h) * max(0, abs(h) - _Fade);
+}
